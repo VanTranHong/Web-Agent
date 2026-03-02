@@ -1,0 +1,6 @@
+anthropic
+flask
+python-dotenv
+httpx
+beautifulsoup4
+playwright

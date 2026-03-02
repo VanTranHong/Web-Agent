@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Opt-Out Agent</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f0f2f5;
+      --card: #fff;
+      --border: #d0d7de;
+      --blue: #4a90e2;
+      --blue-d: #357abd;
+      --green: #27ae60;
+      --red: #e74c3c;
+      --muted: #6c757d;
+      --text: #1a1a2e;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; padding: 2rem 1rem;
+    }
+
+    header { text-align: center; margin-bottom: 1.8rem; }
+    header h1 { font-size: 1.8rem; font-weight: 700; color: #2c3e50; }
+    header p  { margin-top: .35rem; color: var(--muted); font-size: .88rem; }
+
+    .container { max-width: 940px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.3rem; }
+
+    .card {
+      background: var(--card); border-radius: 14px;
+      box-shadow: 0 2px 14px rgba(0,0,0,.08); padding: 1.6rem;
+    }
+    .card-title {
+      font-size: .97rem; font-weight: 700; color: #2c3e50;
+      border-bottom: 1.5px solid #e8ecef;
+      padding-bottom: .55rem; margin-bottom: 1.1rem;
+    }
+
+    /* Form */
+    .form-group { margin-bottom: .95rem; }
+    label { display: block; font-size: .8rem; font-weight: 600; color: #444; margin-bottom: .3rem; }
+    input[type="text"], input[type="email"], input[type="url"], select {
+      width: 100%; padding: .58rem .85rem;
+      border: 1.5px solid var(--border); border-radius: 8px;
+      font-size: .92rem; color: var(--text); background: #fafbfc;
+      transition: border-color .18s;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--blue); background: #fff; }
+
+    .two-col   { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+    .three-col { display: grid; grid-template-columns: 1fr .7fr .6fr; gap: .9rem; }
+    .url-hint { font-size: .75rem; color: var(--muted); margin-top: .25rem; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+      padding: .65rem 1.5rem; border: none; border-radius: 8px;
+      font-size: .94rem; font-weight: 600; cursor: pointer;
+      transition: background .18s, transform .1s; width: 100%; margin-top: .5rem;
+    }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover   { background: var(--blue-d); }
+    .btn-primary:active  { transform: scale(.98); }
+    .btn-primary:disabled { background: #a0b8d8; cursor: not-allowed; }
+
+    .inline-spinner {
+      display: inline-block; width: 15px; height: 15px;
+      border: 2.5px solid rgba(255,255,255,.4); border-top-color: #fff;
+      border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Notice banner */
+    .notice {
+      background: #fff8e7; border: 1.5px solid #f6c90e; border-radius: 10px;
+      padding: .7rem 1rem; font-size: .8rem; color: #6b5600; line-height: 1.5;
+    }
+
+    /* Live view */
+    #liveSection { display: none; }
+    #liveSection.visible { display: block; }
+
+    .status-bar {
+      display: flex; align-items: center; gap: .6rem;
+      background: #f6f8fa; border: 1.5px solid var(--border);
+      border-radius: 8px; padding: .45rem .85rem; font-size: .83rem;
+      color: var(--muted); margin-bottom: 1rem;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .dot.running { background: var(--blue); animation: pulse 1s ease-in-out infinite; }
+    .dot.done    { background: var(--green); }
+    .dot.error   { background: var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+    .live-grid {
+      display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.1rem;
+    }
+    @media (max-width: 700px) { .live-grid { grid-template-columns: 1fr; } }
+
+    /* Screenshot pane */
+    .shot-box {
+      border: 1.5px solid var(--border); border-radius: 10px; overflow: hidden;
+      background: #111;
+    }
+    .shot-topbar {
+      background: #2c3e50; color: #aaa; font-size: .73rem;
+      padding: .32rem .75rem; display: flex; align-items: center; gap: .4rem;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .shot-box img { width: 100%; display: block; max-height: 440px; object-fit: cover; object-position: top; }
+    .shot-placeholder {
+      height: 280px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: .6rem; color: #555;
+    }
+    .shot-caption {
+      background: #2c3e50; color: #bbb; font-size: .72rem; padding: .28rem .75rem; text-align: center;
+    }
+
+    /* Action log */
+    .log-pane { display: flex; flex-direction: column; gap: 0; }
+    .log-pane .log-header {
+      font-size: .8rem; font-weight: 700; color: #2c3e50; margin-bottom: .5rem;
+    }
+    .log-scroll {
+      max-height: 460px; overflow-y: auto;
+      border: 1.5px solid var(--border); border-radius: 8px; padding: .5rem;
+      display: flex; flex-direction: column; gap: .4rem;
+    }
+    .log-item {
+      font-size: .78rem; line-height: 1.4; padding: .35rem .6rem;
+      border-radius: 6px;
+    }
+    .log-item.action { background: #edf2fb; color: #2c5282; }
+    .log-item.result { background: #f0faf4; color: #276749; }
+    .log-item.agent  { background: #fafbfc; color: #2d3748; border: 1px solid #e2e8f0; }
+    .log-item.err    { background: #fff5f5; color: var(--red); }
+    .log-item .tool-badge {
+      display: inline-block; background: #bee3f8; color: #2a69ac;
+      border-radius: 4px; padding: .05rem .35rem; font-size: .68rem;
+      font-weight: 700; margin-right: .35rem; vertical-align: middle;
+    }
+
+    /* Final result */
+    #resultCard { display: none; }
+    #resultCard.visible { display: block; }
+    .result-body {
+      font-size: .9rem; line-height: 1.75; color: #2d3748;
+    }
+    .result-body h2, .result-body h3 { margin: .8rem 0 .3rem; font-weight: 700; }
+    .result-body strong { font-weight: 700; }
+    .result-body ul { margin-left: 1.3rem; margin-bottom: .5rem; }
+    .result-body hr { border: none; border-top: 1.5px solid #e8ecef; margin: .8rem 0; }
+
+    .restart-link {
+      text-align: center; margin-top: -.3rem;
+    }
+    .restart-link button {
+      background: none; border: none; color: var(--blue); font-size: .84rem;
+      cursor: pointer; text-decoration: underline;
+    }
+
+    footer { text-align: center; margin-top: 2rem; font-size: .75rem; color: #aaa; }
+
+    /* Suggestion cards */
+    .suggest-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: .7rem;
+    }
+    .suggest-card {
+      border: 1.5px solid var(--border); border-radius: 10px;
+      padding: .75rem 1rem; cursor: pointer; background: #fafbfc;
+      transition: border-color .15s, background .15s;
+    }
+    .suggest-card:hover { border-color: var(--blue); background: #f0f6ff; }
+    .suggest-card .s-url  { font-weight: 700; font-size: .84rem; color: var(--blue); word-break: break-all; }
+    .suggest-card .s-label { font-size: .76rem; color: var(--muted); margin-top: .2rem; line-height: 1.35; }
+    .suggest-card.fallback { border-style: dashed; }
+    .suggest-card.fallback .s-url { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔒 Privacy Opt-Out Agent</h1>
+  <p>Paste a website URL · the agent finds and completes the "Do Not Sell My Info" opt-out for you</p>
+</header>
+
+<div class="container">
+
+  <!-- ── Input form ──────────────────────────────────────── -->
+  <div id="formSection">
+    <div class="card">
+      <div class="card-title">Website & Your Information</div>
+
+      <div class="form-group">
+        <label for="urlInput">Website URL</label>
+        <input type="url" id="urlInput" placeholder="https://example.com" />
+        <div class="url-hint">
+          Paste the homepage or any page of the site you want to opt out from.
+          Examples: <em>amazon.com, target.com, wayfair.com</em>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="form-group">
+          <label for="firstName">First name</label>
+          <input type="text" id="firstName" placeholder="Jane" />
+        </div>
+        <div class="form-group">
+          <label for="lastName">Last name</label>
+          <input type="text" id="lastName" placeholder="Doe" />
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="form-group">
+          <label for="emailInput">Email address <span style="color:var(--red)">*</span></label>
+          <input type="email" id="emailInput" placeholder="jane@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="phoneInput">Phone number <span style="font-size:.72rem;color:var(--muted)">(optional)</span></label>
+          <input type="text" id="phoneInput" placeholder="+1 (555) 000-0000" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="addressInput">Street address <span style="font-size:.72rem;color:var(--muted)">(optional)</span></label>
+        <input type="text" id="addressInput" placeholder="123 Main St, Apt 4B" />
+      </div>
+
+      <div class="three-col">
+        <div class="form-group">
+          <label for="cityInput">City</label>
+          <input type="text" id="cityInput" placeholder="Los Angeles" />
+        </div>
+        <div class="form-group">
+          <label for="stateInput">State</label>
+          <select id="stateInput">
+            <option value="">Select…</option>
+            <optgroup label="Strong Privacy Laws">
+              <option value="CA">California (CCPA/CPRA)</option>
+              <option value="CO">Colorado (CPA)</option>
+              <option value="CT">Connecticut (CTDPA)</option>
+              <option value="TX">Texas (TDPSA)</option>
+              <option value="VA">Virginia (VCDPA)</option>
+              <option value="MT">Montana (MCDPA)</option>
+              <option value="OR">Oregon (OCPA)</option>
+              <option value="FL">Florida (FDBR)</option>
+              <option value="NV">Nevada (SB-220)</option>
+            </optgroup>
+            <optgroup label="All Other States">
+              <option value="AL">Alabama</option>
+              <option value="AK">Alaska</option>
+              <option value="AZ">Arizona</option>
+              <option value="AR">Arkansas</option>
+              <option value="DE">Delaware</option>
+              <option value="GA">Georgia</option>
+              <option value="HI">Hawaii</option>
+              <option value="ID">Idaho</option>
+              <option value="IL">Illinois</option>
+              <option value="IN">Indiana</option>
+              <option value="IA">Iowa</option>
+              <option value="KS">Kansas</option>
+              <option value="KY">Kentucky</option>
+              <option value="LA">Louisiana</option>
+              <option value="ME">Maine</option>
+              <option value="MD">Maryland</option>
+              <option value="MA">Massachusetts</option>
+              <option value="MI">Michigan</option>
+              <option value="MN">Minnesota</option>
+              <option value="MS">Mississippi</option>
+              <option value="MO">Missouri</option>
+              <option value="NE">Nebraska</option>
+              <option value="NH">New Hampshire</option>
+              <option value="NJ">New Jersey</option>
+              <option value="NM">New Mexico</option>
+              <option value="NY">New York</option>
+              <option value="NC">North Carolina</option>
+              <option value="ND">North Dakota</option>
+              <option value="OH">Ohio</option>
+              <option value="OK">Oklahoma</option>
+              <option value="PA">Pennsylvania</option>
+              <option value="RI">Rhode Island</option>
+              <option value="SC">South Carolina</option>
+              <option value="SD">South Dakota</option>
+              <option value="TN">Tennessee</option>
+              <option value="UT">Utah</option>
+              <option value="VT">Vermont</option>
+              <option value="WA">Washington</option>
+              <option value="WV">West Virginia</option>
+              <option value="WI">Wisconsin</option>
+              <option value="WY">Wyoming</option>
+              <option value="DC">Washington D.C.</option>
+              <option value="Other">Outside US</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="zipInput">ZIP code</label>
+          <input type="text" id="zipInput" placeholder="90001" maxlength="10" />
+        </div>
+      </div>
+
+      <div class="notice">
+        ⚠️ Your information is only sent to the website's opt-out form, not stored anywhere.
+        The agent will open a real browser on your desktop so you can see every step.
+      </div>
+
+      <button class="btn btn-primary" id="startBtn" onclick="startOptOut()">
+        <span id="startBtnText">Start Opt-Out</span>
+      </button>
+    </div>
+
+    <!-- URL suggestion panel (shown when URL is invalid/unreachable) -->
+    <div class="card" id="suggestCard" style="display:none">
+      <div class="card-title">❓ Could not reach that URL — did you mean one of these?</div>
+      <p style="font-size:.82rem;color:var(--muted);margin-bottom:.9rem" id="suggestSubtitle"></p>
+      <div class="suggest-grid" id="suggestGrid"></div>
+    </div>
+  </div>
+
+  <!-- ── Live view ───────────────────────────────────────── -->
+  <div id="liveSection">
+
+    <div class="card">
+      <div class="card-title">🔴 Live Browser</div>
+
+      <div class="status-bar">
+        <div class="dot running" id="statusDot"></div>
+        <span id="statusMsg">Starting…</span>
+      </div>
+
+      <div class="live-grid">
+
+        <!-- Screenshot -->
+        <div>
+          <div class="shot-box" id="shotBox">
+            <div class="shot-topbar" id="shotTopbar">Waiting for browser…</div>
+            <div class="shot-placeholder" id="shotPlaceholder">
+              <span style="font-size:2.2rem">🖥️</span>
+              <span style="font-size:.84rem;color:#666">Browser screenshot will appear here</span>
+            </div>
+            <img id="shotImg" style="display:none" alt="screenshot" />
+            <div class="shot-caption" id="shotCaption" style="display:none"></div>
+          </div>
+          <div style="font-size:.72rem;color:var(--muted);text-align:center;margin-top:.4rem">
+            Chromium window is also open on your desktop
+          </div>
+        </div>
+
+        <!-- Action log -->
+        <div class="log-pane">
+          <div class="log-header">📋 Agent Actions</div>
+          <div class="log-scroll" id="logScroll">
+            <div class="log-item agent" style="color:var(--muted)">
+              Actions will appear here as the agent works…
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div class="card" id="resultCard">
+      <div class="card-title">✅ Result</div>
+      <div class="result-body" id="resultBody"></div>
+    </div>
+
+    <div class="restart-link">
+      <button onclick="restart()">← Opt out from another website</button>
+    </div>
+
+  </div>
+
+</div>
+
+<footer>Privacy Opt-Out Agent · Claude Sonnet 4.6 · Playwright Chromium</footer>
+
+<script>
+  // ── Start flow ─────────────────────────────────────────────────────────────
+  async function startOptOut() {
+    const url   = document.getElementById("urlInput").value.trim();
+    const email = document.getElementById("emailInput").value.trim();
+
+    if (!url)   { alert("Please enter the website URL."); return; }
+    if (!email) { alert("Please enter your email address."); return; }
+
+    const btn = document.getElementById("startBtn");
+    const txt = document.getElementById("startBtnText");
+    btn.disabled = true;
+    txt.innerHTML = '<span class="inline-spinner"></span> Validating URL…';
+
+    // Hide any previous suggestion panel
+    document.getElementById("suggestCard").style.display = "none";
+
+    try {
+      // Step 1: validate the URL
+      const vRes  = await fetch("/suggest-urls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const vData = await vRes.json();
+
+      if (!vData.reachable) {
+        // Show suggestion panel instead of proceeding
+        btn.disabled = false;
+        txt.textContent = "Start Opt-Out";
+        showSuggestions(url, vData.suggestions || []);
+        return;
+      }
+
+      // Step 2: URL is reachable — start the agent with the resolved URL
+      await launchAgent(vData.url || url);
+    } catch (e) {
+      alert("Error: " + e.message);
+      btn.disabled = false;
+      txt.textContent = "Start Opt-Out";
+    }
+  }
+
+  function showSuggestions(original, suggestions) {
+    const card     = document.getElementById("suggestCard");
+    const subtitle = document.getElementById("suggestSubtitle");
+    const grid     = document.getElementById("suggestGrid");
+
+    subtitle.textContent = `"${original}" could not be reached. Select a website below to proceed.`;
+    grid.innerHTML = "";
+
+    suggestions.forEach((s, i) => {
+      const el = document.createElement("div");
+      const isFallback = s.label.startsWith("Use '");
+      el.className = "suggest-card" + (isFallback ? " fallback" : "");
+      el.innerHTML = `
+        <div class="s-url">${s.url}</div>
+        <div class="s-label">${s.label}</div>
+      `;
+      el.onclick = () => pickSuggestion(s.url);
+      grid.appendChild(el);
+    });
+
+    card.style.display = "block";
+    card.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function pickSuggestion(url) {
+    // Fill the URL input and proceed
+    document.getElementById("urlInput").value = url;
+    document.getElementById("suggestCard").style.display = "none";
+
+    const btn = document.getElementById("startBtn");
+    const txt = document.getElementById("startBtnText");
+    btn.disabled = true;
+    txt.innerHTML = '<span class="inline-spinner"></span> Starting…';
+
+    await launchAgent(url);
+  }
+
+  async function launchAgent(url) {
+    const fname   = document.getElementById("firstName").value.trim();
+    const lname   = document.getElementById("lastName").value.trim();
+    const email   = document.getElementById("emailInput").value.trim();
+    const phone   = document.getElementById("phoneInput").value.trim();
+    const address = document.getElementById("addressInput").value.trim();
+    const city    = document.getElementById("cityInput").value.trim();
+    const state   = document.getElementById("stateInput").value;
+    const zip     = document.getElementById("zipInput").value.trim();
+
+    const btn = document.getElementById("startBtn");
+    const txt = document.getElementById("startBtnText");
+
+    try {
+      const res  = await fetch("/opt-out-start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url, first_name: fname, last_name: lname,
+          email, phone, address, city, state, zip_code: zip,
+        }),
+      });
+      const { job_id, error } = await res.json();
+      if (error) { alert(error); btn.disabled = false; txt.textContent = "Start Opt-Out"; return; }
+
+      showLive();
+      connectSSE(job_id);
+    } catch (e) {
+      alert("Error: " + e.message);
+      btn.disabled = false;
+      txt.textContent = "Start Opt-Out";
+    }
+  }
+
+  // ── SSE connection ──────────────────────────────────────────────────────────
+  function connectSSE(job_id) {
+    resetLive();
+    const es = new EventSource(`/opt-out-stream/${job_id}`);
+
+    es.addEventListener("status", e => {
+      const d = JSON.parse(e.data);
+      document.getElementById("statusMsg").textContent = d.message;
+    });
+
+    es.addEventListener("screenshot", e => {
+      const d = JSON.parse(e.data);
+      document.getElementById("shotTopbar").textContent = "🌐 " + d.url.slice(0, 70);
+      document.getElementById("shotPlaceholder").style.display = "none";
+      const img = document.getElementById("shotImg");
+      img.style.display = "block";
+      img.src = "data:image/jpeg;base64," + d.image;
+      const cap = document.getElementById("shotCaption");
+      cap.style.display = "block";
+      cap.textContent = d.caption || d.url;
+    });
+
+    es.addEventListener("action", e => {
+      const d = JSON.parse(e.data);
+      appendLog("action", `<span class="tool-badge">${d.tool}</span>${d.label}`);
+      document.getElementById("statusMsg").textContent = d.label;
+    });
+
+    es.addEventListener("tool_result", e => {
+      const d = JSON.parse(e.data);
+      appendLog("result", "→ " + d.result);
+    });
+
+    es.addEventListener("agent_text", e => {
+      const d = JSON.parse(e.data);
+      appendLog("agent", "🤖 " + d.text);
+      // Show final result card
+      const rc = document.getElementById("resultCard");
+      rc.classList.add("visible");
+      document.getElementById("resultBody").innerHTML += renderMarkdown(d.text) + "<br>";
+      rc.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    es.addEventListener("done", () => {
+      es.close();
+      document.getElementById("statusDot").className = "dot done";
+      document.getElementById("statusMsg").textContent = "Done!";
+      document.getElementById("startBtn").disabled = false;
+      document.getElementById("startBtnText").textContent = "Start Opt-Out";
+    });
+
+    es.addEventListener("error", e => {
+      let msg = "Connection error";
+      try { msg = JSON.parse(e.data).message || msg; } catch {}
+      document.getElementById("statusDot").className = "dot error";
+      document.getElementById("statusMsg").textContent = "Error: " + msg;
+      appendLog("err", "⚠️ " + msg);
+      es.close();
+      document.getElementById("startBtn").disabled = false;
+      document.getElementById("startBtnText").textContent = "Start Opt-Out";
+    });
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────────
+  function showLive() {
+    document.getElementById("formSection").style.display = "none";
+    document.getElementById("liveSection").classList.add("visible");
+  }
+
+  function resetLive() {
+    document.getElementById("statusDot").className = "dot running";
+    document.getElementById("statusMsg").textContent = "Starting…";
+    document.getElementById("shotTopbar").textContent = "Waiting for browser…";
+    document.getElementById("shotPlaceholder").style.display = "flex";
+    document.getElementById("shotImg").style.display = "none";
+    document.getElementById("shotCaption").style.display = "none";
+    document.getElementById("logScroll").innerHTML =
+      '<div class="log-item agent" style="color:var(--muted)">Actions will appear here…</div>';
+    document.getElementById("resultCard").classList.remove("visible");
+    document.getElementById("resultBody").innerHTML = "";
+  }
+
+  function appendLog(type, html) {
+    const scroll = document.getElementById("logScroll");
+    // Remove placeholder
+    const ph = scroll.querySelector('[style*="color:var(--muted)"]');
+    if (ph && ph.textContent.includes("Actions will appear")) ph.remove();
+
+    const item = document.createElement("div");
+    item.className = "log-item " + type;
+    item.innerHTML = html;
+    scroll.appendChild(item);
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function restart() {
+    document.getElementById("formSection").style.display = "block";
+    document.getElementById("liveSection").classList.remove("visible");
+  }
+
+  function renderMarkdown(text) {
+    return text
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")
+      .replace(/\*(.+?)\*/g,"<em>$1</em>")
+      .replace(/^### (.+)$/gm,"<h3>$1</h3>")
+      .replace(/^## (.+)$/gm,"<h2>$1</h2>")
+      .replace(/^# (.+)$/gm,"<h2>$1</h2>")
+      .replace(/^[-*] (.+)$/gm,"<li>$1</li>")
+      .replace(/((?:<li>.*<\/li>\n?)+)/g,"<ul>$1</ul>")
+      .replace(/^---$/gm,"<hr>")
+      .replace(/\n\n/g,"<br><br>");
+  }
+</script>
+</body>
+</html>
